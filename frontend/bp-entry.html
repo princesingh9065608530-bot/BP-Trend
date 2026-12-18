@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log BP Reading — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-links">
+      <a class="brand" href="/patient-dashboard.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </span>
+        BP Trend Analyzer
+      </a>
+      <a class="nav-link" href="/patient-dashboard.html">Dashboard</a>
+      <a class="nav-link active" href="/bp-entry.html">Log Reading</a>
+      <a class="nav-link" href="/history.html">History</a>
+      <a class="nav-link" href="/doctor-access.html">Doctor Access</a>
+      <a class="nav-link" href="/reports.html">Reports</a>
+    </div>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container" style="max-width: 680px;">
+    <section class="card">
+      <h1 id="pageTitle">Log Blood Pressure Reading</h1>
+      <p class="subtitle">Record your systolic, diastolic, pulse rate, and measurement date/time.</p>
+
+      <div id="alertBox" class="banner hidden" role="alert"></div>
+      <div id="crisisBox" class="banner banner-error hidden" role="alert"></div>
+
+      <form id="bpForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="systolic">Systolic (mmHg)</label>
+            <input id="systolic" type="number" min="50" max="300" required placeholder="e.g., 122" />
+          </div>
+          <div class="form-group">
+            <label for="diastolic">Diastolic (mmHg)</label>
+            <input id="diastolic" type="number" min="30" max="200" required placeholder="e.g., 78" />
+          </div>
+          <div class="form-group">
+            <label for="pulse">Pulse Rate (bpm)</label>
+            <input id="pulse" type="number" min="30" max="240" required placeholder="e.g., 72" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="recordedAt">Measurement Date &amp; Time</label>
+          <input id="recordedAt" type="datetime-local" required />
+        </div>
+
+        <div class="form-group">
+          <label for="notes">Notes (Optional)</label>
+          <textarea id="notes" rows="2" maxlength="500" placeholder="e.g., Morning before breakfast, rested 5 minutes"></textarea>
+        </div>
+
+        <div class="nav-actions">
+          <button id="submitBtn" class="btn btn-primary" type="submit">Save Reading</button>
+          <a class="btn btn-secondary" href="/history.html">View History</a>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get("edit");
+    const alertBox = document.getElementById("alertBox");
+    const crisisBox = document.getElementById("crisisBox");
+
+    function toLocalDatetimeInputValue(dateObj) {
+      const offsetMs = dateObj.getTimezoneOffset() * 60000;
+      return new Date(dateObj.getTime() - offsetMs).toISOString().slice(0, 16);
+    }
+
+    async function initPage() {
+      const user = await requireRoleSession("patient");
+      if (!user) return;
+      document.getElementById("userLabel").textContent = user.name;
+
+      if (editId) {
+        document.getElementById("pageTitle").textContent = "Edit Blood Pressure Reading";
+        document.getElementById("submitBtn").textContent = "Update Reading";
+        try {
+          const res = await apiRequest(`/api/bp/readings/${encodeURIComponent(editId)}`);
+          const r = res.data.reading;
+          document.getElementById("systolic").value = r.systolic;
+          document.getElementById("diastolic").value = r.diastolic;
+          document.getElementById("pulse").value = r.pulse;
+          document.getElementById("recordedAt").value = toLocalDatetimeInputValue(new Date(r.recorded_at));
+          document.getElementById("notes").value = r.notes || "";
+        } catch (err) {
+          alertBox.textContent = err.message;
+          alertBox.className = "banner banner-error";
+        }
+      } else {
+        document.getElementById("recordedAt").value = toLocalDatetimeInputValue(new Date());
+      }
+    }
+
+    document.getElementById("bpForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.className = "banner hidden";
+      crisisBox.className = "banner banner-error hidden";
+
+      const sys = Number(document.getElementById("systolic").value);
+      const dia = Number(document.getElementById("diastolic").value);
+      const pulse = Number(document.getElementById("pulse").value);
+      const localDt = document.getElementById("recordedAt").value;
+      const recordedAtIso = new Date(localDt).toISOString();
+      const notes = document.getElementById("notes").value.trim();
+
+      if (sys <= dia) {
+        alertBox.textContent = "Systolic pressure must be strictly greater than diastolic pressure.";
+        alertBox.className = "banner banner-error";
+        return;
+      }
+
+      try {
+        const path = editId ? `/api/bp/readings/${encodeURIComponent(editId)}` : "/api/bp/readings";
+        const method = editId ? "PUT" : "POST";
+        const res = await apiRequest(path, {
+          method,
+          body: JSON.stringify({ systolic: sys, diastolic: dia, pulse, recorded_at: recordedAtIso, notes }),
+        });
+
+        const saved = res.data.reading;
+        alertBox.textContent = `${editId ? "Updated" : "Saved"} reading: ${saved.systolic}/${saved.diastolic} mmHg (${saved.bp_category}).`;
+        alertBox.className = "banner banner-success";
+
+        if (saved.systolic > 180 || saved.diastolic > 120) {
+          crisisBox.textContent =
+            "URGENT SAFETY NOTICE: This reading is above 180/120 mmHg. Re-check after resting 5 minutes and seek prompt medical advice (or emergency care if symptoms are present).";
+          crisisBox.className = "banner banner-error";
+        }
+
+        if (!editId) {
+          document.getElementById("notes").value = "";
+        }
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    initPage();
+  </script>
+</body>
+</html>

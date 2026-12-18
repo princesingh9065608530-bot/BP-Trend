@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reading History — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-links">
+      <a class="brand" href="/patient-dashboard.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </span>
+        BP Trend Analyzer
+      </a>
+      <a class="nav-link" href="/patient-dashboard.html">Dashboard</a>
+      <a class="nav-link" href="/bp-entry.html">Log Reading</a>
+      <a class="nav-link active" href="/history.html">History</a>
+      <a class="nav-link" href="/doctor-access.html">Doctor Access</a>
+      <a class="nav-link" href="/reports.html">Reports</a>
+    </div>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div>
+          <h1 style="margin-bottom:0.2rem;">Blood Pressure History</h1>
+          <p class="subtitle" style="margin-bottom:0;">Filter, review, edit, or delete your recorded measurements.</p>
+        </div>
+        <a class="btn btn-primary" href="/bp-entry.html">+ Log New Reading</a>
+      </div>
+
+      <form id="filterForm" class="filter-bar" style="margin-top:1.25rem;">
+        <div class="form-group">
+          <label for="startDate">From Date</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="endDate">To Date</label>
+          <input id="endDate" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="sortOrder">Sort Order</label>
+          <select id="sortOrder">
+            <option value="recorded_desc">Newest First</option>
+            <option value="recorded_asc">Oldest First</option>
+          </select>
+        </div>
+        <div class="nav-actions">
+          <button class="btn btn-primary" type="submit">Apply Filters</button>
+          <button id="resetBtn" class="btn btn-secondary" type="button">Reset</button>
+        </div>
+      </form>
+
+      <div id="alertBox" class="banner hidden" role="alert"></div>
+      <div id="emptyState" class="banner banner-warn hidden">
+        No readings found for the selected filter. <a href="/bp-entry.html">Log a reading</a> to get started.
+      </div>
+
+      <div class="table-wrap">
+        <table id="historyTable">
+          <thead>
+            <tr>
+              <th>Recorded Date &amp; Time</th>
+              <th>BP (mmHg)</th>
+              <th>Pulse</th>
+              <th>Category</th>
+              <th>Notes</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const alertBox = document.getElementById("alertBox");
+    const emptyState = document.getElementById("emptyState");
+    const historyBody = document.getElementById("historyBody");
+
+    function categoryBadgeClass(cat) {
+      if (cat === "Normal") return "cat-normal";
+      if (cat === "Elevated") return "cat-elevated";
+      if (cat === "Hypertension Stage 1") return "cat-stage1";
+      if (cat === "Hypertension Stage 2") return "cat-stage2";
+      if (cat === "Hypertensive Crisis") return "cat-crisis";
+      return "";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function loadHistory() {
+      alertBox.className = "banner hidden";
+      const params = new URLSearchParams();
+      const start = document.getElementById("startDate").value;
+      const end = document.getElementById("endDate").value;
+      const sort = document.getElementById("sortOrder").value;
+      if (start) params.set("start", start);
+      if (end) params.set("end", end);
+      params.set("sort", sort);
+
+      try {
+        const res = await apiRequest(`/api/bp/readings?${params.toString()}`);
+        const readings = res.data.readings;
+        historyBody.innerHTML = "";
+
+        if (!readings.length) {
+          emptyState.classList.remove("hidden");
+          return;
+        }
+        emptyState.classList.add("hidden");
+
+        for (const r of readings) {
+          const dtLabel = new Date(r.recorded_at).toLocaleString();
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(dtLabel)}</td>
+            <td><strong>${r.systolic}/${r.diastolic}</strong></td>
+            <td>${r.pulse} bpm</td>
+            <td><span class="badge ${categoryBadgeClass(r.bp_category)}">${escapeHtml(r.bp_category)}</span></td>
+            <td>${escapeHtml(r.notes || "-")}</td>
+            <td>
+              <div class="nav-actions">
+                <a class="btn btn-secondary btn-sm" href="/bp-entry.html?edit=${r.id}">Edit</a>
+                <button class="btn btn-danger btn-sm" data-delete-id="${r.id}">Delete</button>
+              </div>
+            </td>
+          `;
+          historyBody.appendChild(tr);
+        }
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    }
+
+    historyBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-delete-id]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-delete-id");
+      if (!window.confirm("Delete this blood pressure reading?")) return;
+      try {
+        await apiRequest(`/api/bp/readings/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await loadHistory();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    document.getElementById("filterForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadHistory();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      document.getElementById("startDate").value = "";
+      document.getElementById("endDate").value = "";
+      document.getElementById("sortOrder").value = "recorded_desc";
+      loadHistory();
+    });
+
+    requireRoleSession("patient").then((user) => {
+      if (user) {
+        document.getElementById("userLabel").textContent = user.name;
+        loadHistory();
+      }
+    });
+  </script>
+</body>
+</html>

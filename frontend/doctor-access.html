@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Access &amp; Notes — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-links">
+      <a class="brand" href="/patient-dashboard.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </span>
+        BP Trend Analyzer
+      </a>
+      <a class="nav-link" href="/patient-dashboard.html">Dashboard</a>
+      <a class="nav-link" href="/bp-entry.html">Log Reading</a>
+      <a class="nav-link" href="/history.html">History</a>
+      <a class="nav-link active" href="/doctor-access.html">Doctor Access</a>
+      <a class="nav-link" href="/reports.html">Reports</a>
+    </div>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="alertBox" class="banner hidden" role="alert"></div>
+
+    <section class="card">
+      <h1>Grant Doctor Access</h1>
+      <p class="subtitle">
+        Only verified doctors you explicitly authorize can view your blood pressure history and trends. You can revoke access at any time.
+      </p>
+
+      <form id="grantForm" class="filter-bar">
+        <div class="form-group" style="flex:2;">
+          <label for="verifiedDoctorSelect">Select Verified Doctor</label>
+          <select id="verifiedDoctorSelect">
+            <option value="">-- Choose a verified doctor --</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:2;">
+          <label for="doctorEmailInput">Or Enter Doctor Email</label>
+          <input id="doctorEmailInput" type="email" placeholder="doctor@clinic.com" />
+        </div>
+        <div>
+          <button class="btn btn-primary" type="submit">Grant Access</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Authorized &amp; Revoked Access History</h2>
+      <div id="grantsEmpty" class="banner banner-warn hidden">You have not shared your records with any doctor yet.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Doctor</th>
+              <th>Specialization / Clinic</th>
+              <th>Status</th>
+              <th>Granted At</th>
+              <th>Revoked At</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="grantsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Doctor Observations</h2>
+      <div id="notesEmpty" class="banner banner-warn hidden">No doctor observations have been added yet.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Doctor</th>
+              <th>Date</th>
+              <th>Observation</th>
+            </tr>
+          </thead>
+          <tbody id="notesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const alertBox = document.getElementById("alertBox");
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    async function loadConsentData() {
+      const [docsRes, grantsRes, notesRes] = await Promise.all([
+        apiRequest("/api/doctor/verified"),
+        apiRequest("/api/doctor/access"),
+        apiRequest("/api/patient/doctor-notes"),
+      ]);
+
+      const select = document.getElementById("verifiedDoctorSelect");
+      select.innerHTML = '<option value="">-- Choose a verified doctor --</option>';
+      for (const d of docsRes.data.doctors) {
+        const opt = document.createElement("option");
+        opt.value = d.doctor_id;
+        opt.textContent = `${d.name}${d.specialization ? " (" + d.specialization + ")" : ""} — ${d.email}`;
+        select.appendChild(opt);
+      }
+
+      const grants = grantsRes.data.access_grants;
+      const grantsBody = document.getElementById("grantsBody");
+      const grantsEmpty = document.getElementById("grantsEmpty");
+      grantsBody.innerHTML = "";
+      if (!grants.length) {
+        grantsEmpty.classList.remove("hidden");
+      } else {
+        grantsEmpty.classList.add("hidden");
+        for (const g of grants) {
+          const isActive = g.permission_status === "active";
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(g.doctor_name)}</strong><br><small style="color:var(--muted);">${escapeHtml(g.doctor_email)}</small></td>
+            <td>${escapeHtml(g.specialization || "-")}${g.clinic_name ? " / " + escapeHtml(g.clinic_name) : ""}</td>
+            <td><span class="badge ${isActive ? "cat-normal" : "cat-stage2"}">${escapeHtml(g.permission_status.toUpperCase())}</span></td>
+            <td>${escapeHtml(g.granted_at ? new Date(g.granted_at).toLocaleString() : "-")}</td>
+            <td>${escapeHtml(g.revoked_at ? new Date(g.revoked_at).toLocaleString() : "-")}</td>
+            <td>${isActive ? `<button class="btn btn-danger btn-sm" data-revoke-id="${g.id}">Revoke</button>` : "-"}</td>
+          `;
+          grantsBody.appendChild(tr);
+        }
+      }
+
+      const notes = notesRes.data.notes;
+      const notesBody = document.getElementById("notesBody");
+      const notesEmpty = document.getElementById("notesEmpty");
+      notesBody.innerHTML = "";
+      if (!notes.length) {
+        notesEmpty.classList.remove("hidden");
+      } else {
+        notesEmpty.classList.add("hidden");
+        for (const n of notes) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(n.doctor_name)}</strong></td>
+            <td>${escapeHtml(n.created_at ? new Date(n.created_at).toLocaleString() : "-")}</td>
+            <td>${escapeHtml(n.note)}</td>
+          `;
+          notesBody.appendChild(tr);
+        }
+      }
+    }
+
+    document.getElementById("grantForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.className = "banner hidden";
+      const docId = document.getElementById("verifiedDoctorSelect").value;
+      const docEmail = document.getElementById("doctorEmailInput").value.trim();
+      const body = docId ? { doctor_id: Number(docId) } : { doctor_email: docEmail };
+      try {
+        await apiRequest("/api/doctor/access", { method: "POST", body: JSON.stringify(body) });
+        alertBox.textContent = "Doctor access granted.";
+        alertBox.className = "banner banner-success";
+        document.getElementById("doctorEmailInput").value = "";
+        await loadConsentData();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    document.getElementById("grantsBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-revoke-id]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-revoke-id");
+      if (!window.confirm("Revoke this doctor's access immediately?")) return;
+      try {
+        await apiRequest(`/api/doctor/access/${encodeURIComponent(id)}`, { method: "DELETE" });
+        alertBox.textContent = "Doctor access revoked immediately.";
+        alertBox.className = "banner banner-success";
+        await loadConsentData();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    requireRoleSession("patient").then((user) => {
+      if (user) {
+        document.getElementById("userLabel").textContent = user.name;
+        loadConsentData();
+      }
+    });
+  </script>
+</body>
+</html>

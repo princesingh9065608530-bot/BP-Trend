@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/index.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+        </svg>
+      </span>
+      BP Trend Analyzer
+    </a>
+    <nav class="nav-actions">
+      <a class="btn btn-secondary" href="/register.html">Create Account</a>
+    </nav>
+  </header>
+
+  <main class="auth-container">
+    <section class="card">
+      <h1>Sign In</h1>
+      <p class="subtitle">Access your Patient, Doctor, or Admin workspace.</p>
+
+      <div id="alertBox" class="banner banner-error hidden" role="alert"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary btn-full" type="submit">Sign In</button>
+      </form>
+
+      <div style="margin-top: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+        <div style="font-size: 0.82rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em;">
+          Synthetic Demo Quick-Fill
+        </div>
+        <div class="demo-pills">
+          <button type="button" class="btn btn-secondary btn-sm" data-demo-email="asha@bpanalyzer.local" data-demo-pass="PatientDemo123!">Patient (Asha)</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-demo-email="dr.mehta@bpanalyzer.local" data-demo-pass="DoctorDemo123!">Verified Doctor</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-demo-email="dr.pending@bpanalyzer.local" data-demo-pass="DoctorDemo123!">Pending Doctor</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-demo-email="admin@bpanalyzer.local" data-demo-pass="AdminDemo123!">Admin</button>
+        </div>
+      </div>
+
+      <p style="margin-top: 1rem; margin-bottom:0; font-size: 0.9rem; color: var(--muted);">
+        Need a new account? <a href="/register.html">Register here</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const alertBox = document.getElementById("alertBox");
+
+    document.querySelectorAll("[data-demo-email]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("email").value = btn.getAttribute("data-demo-email");
+        document.getElementById("password").value = btn.getAttribute("data-demo-pass");
+      });
+    });
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.classList.add("hidden");
+      try {
+        const res = await apiRequest("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value,
+          }),
+        });
+        window.location.href = dashboardPathForRole(res.data.user.role);
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

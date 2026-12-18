@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Patient Dashboard — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-links">
+      <a class="brand" href="/patient-dashboard.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </span>
+        BP Trend Analyzer
+      </a>
+      <a class="nav-link active" href="/patient-dashboard.html">Dashboard</a>
+      <a class="nav-link" href="/bp-entry.html">Log Reading</a>
+      <a class="nav-link" href="/history.html">History</a>
+      <a class="nav-link" href="/doctor-access.html">Doctor Access</a>
+      <a class="nav-link" href="/reports.html">Reports</a>
+    </div>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="banner banner-warn">
+      <svg class="svg-icon" style="color:var(--warn-border);margin-top:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <div>
+        <strong>Educational Safety Notice:</strong> This trend monitoring tool is not a medical device and does not replace professional medical advice, diagnosis, or treatment.
+      </div>
+    </div>
+
+    <div id="crisisBanner" class="banner banner-error hidden" role="alert"></div>
+    <div id="dashStatus" class="banner hidden" role="status"></div>
+
+    <!-- Upload CSV & Sample Data Hub -->
+    <section class="card">
+      <h2 class="section-title">
+        <svg class="svg-icon" style="color:var(--primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Upload Blood Pressure CSV or Load Sample Dataset
+      </h2>
+      <div class="data-hub-grid">
+        <div id="csvDropzone" class="dropzone">
+          <label for="csvFileInput" style="margin-bottom:0.25rem;">Upload Your Readings (.csv)</label>
+          <p class="subtitle" style="margin-bottom:0.65rem; font-size:0.84rem;">
+            Supports <code>timestamp</code> (or <code>date</code> + <code>time</code>), <code>systolic</code>, <code>diastolic</code>, <code>pulse</code>.
+          </p>
+          <div class="nav-actions">
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" style="flex:1; padding:0.42rem;" />
+            <button id="uploadCsvBtn" class="btn btn-primary btn-sm" type="button">Upload &amp; Analyze</button>
+          </div>
+        </div>
+
+        <div class="dropzone" style="border-style:solid; border-color:var(--border); background:#fbfdff;">
+          <label for="sampleSelect" style="margin-bottom:0.25rem;">Test Integrated Demo Datasets</label>
+          <p id="sampleDesc" class="subtitle" style="margin-bottom:0.65rem; font-size:0.84rem;">
+            Load built-in realistic datasets (including sample_bp_data.csv &amp; crisis demo).
+          </p>
+          <div class="nav-actions">
+            <select id="sampleSelect" style="flex:1; padding:0.48rem;"></select>
+            <button id="loadSampleBtn" class="btn btn-primary btn-sm" type="button">Load Sample</button>
+            <a class="btn btn-secondary btn-sm" href="/api/bp/samples/download">Sample CSV</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Period & Moving Average Controls -->
+    <section class="card" style="padding: 1.15rem 1.5rem;">
+      <form id="dashboardFilterForm" class="filter-bar" style="margin-bottom:0;">
+        <div class="form-group">
+          <label for="presetRange">Period Preset</label>
+          <select id="presetRange">
+            <option value="all" selected>All Readings</option>
+            <option value="30">Last 30 Days</option>
+            <option value="14">Last 14 Days</option>
+            <option value="90">Last 90 Days</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="startDate">From</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="endDate">To</label>
+          <input id="endDate" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="maWindow">Moving Avg Window</label>
+          <select id="maWindow">
+            <option value="3">3 readings</option>
+            <option value="5">5 readings</option>
+            <option value="7" selected>7 readings</option>
+            <option value="14">14 readings</option>
+          </select>
+        </div>
+        <div class="nav-actions">
+          <button class="btn btn-primary" type="submit">Analyze</button>
+          <a class="btn btn-secondary" href="/bp-entry.html">+ Log Manual</a>
+        </div>
+      </form>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" style="margin-top: 1.25rem;" aria-label="Summary metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Latest Reading</div>
+        <div id="kpiLatest" class="kpi-value">--</div>
+        <div id="kpiLatestSub" class="kpi-sub">Loading...</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Period Average</div>
+        <div id="kpiAvg" class="kpi-value">--</div>
+        <div id="kpiAvgSub" class="kpi-sub">Loading...</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Trend Direction</div>
+        <div id="kpiTrend" class="kpi-value">--</div>
+        <div id="kpiTrendSub" class="kpi-sub">Loading...</div>
+      </div>
+      <div class="kpi-card alert-accent">
+        <div class="kpi-label">Unusual Readings</div>
+        <div id="kpiAnomalies" class="kpi-value">--</div>
+        <div id="kpiAnomaliesSub" class="kpi-sub">Loading...</div>
+      </div>
+    </section>
+
+    <!-- Interactive 3D Explorer + Interactive AI Diagnostic Assistant -->
+    <section class="workspace-split">
+      <div class="card" style="margin-top:0;">
+        <h2 class="section-title">
+          <svg class="svg-icon" style="color:var(--primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+          Interactive 3D BP Space Explorer
+        </h2>
+        <p class="subtitle" style="margin-bottom:0.75rem;">
+          Rotate and inspect every reading in 3D space (Time &times; Systolic &times; Diastolic), colored by AHA risk stage.
+        </p>
+        <div class="canvas-3d-wrap">
+          <canvas id="bp3dCanvas" aria-label="Interactive 3D blood pressure explorer"></canvas>
+          <div id="bp3dTooltip" class="tooltip-3d hidden"></div>
+          <div class="canvas-3d-toolbar">
+            <button id="zoomIn3d" class="btn btn-secondary btn-sm" type="button" title="Zoom In">+</button>
+            <button id="zoomOut3d" class="btn btn-secondary btn-sm" type="button" title="Zoom Out">-</button>
+            <button id="reset3d" class="btn btn-secondary btn-sm" type="button">Reset</button>
+          </div>
+          <span class="canvas-3d-caption">Drag to orbit 360&deg; &middot; Hover spheres for values</span>
+        </div>
+      </div>
+
+      <div class="card ai-panel" style="margin-top:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+          <h2 class="section-title" style="margin:0;">
+            <svg class="svg-icon" style="color:var(--accent-red);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a4 4 0 0 1 4 4v1a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3h-1l-3 4-3-4H8a3 3 0 0 1-3-3v-2a3 3 0 0 1 3-3V6a4 4 0 0 1 4-4z"/>
+            </svg>
+            AI Diagnostic Trend Summary
+          </h2>
+          <span id="aiProviderBadge" class="badge">AI Ready</span>
+        </div>
+
+        <div id="aiSummaryCard" class="ai-summary-card">Analyzing readings...</div>
+
+        <div class="ai-chips">
+          <button type="button" class="chip-btn" data-ai-q="Explain my current BP trend direction in simple terms.">Explain Trend</button>
+          <button type="button" class="chip-btn" data-ai-q="Why were certain readings flagged as anomalies?">Flagged Spikes</button>
+          <button type="button" class="chip-btn" data-ai-q="Summarize my AHA category risk distribution.">AHA Risk Breakdown</button>
+          <button type="button" class="chip-btn" data-ai-q="What key questions should I ask my doctor based on this data?">Doctor Questions</button>
+        </div>
+
+        <div id="aiChatLog" class="ai-chat-log"></div>
+
+        <form id="aiChatForm" class="nav-actions" style="margin-top:auto;">
+          <input id="aiQuestionInput" type="text" maxlength="600" placeholder="Ask AI about your uploaded BP trend..." style="flex:1;" />
+          <button id="aiSendBtn" class="btn btn-primary btn-sm" type="submit">Ask AI</button>
+        </form>
+      </div>
+    </section>
+
+    <div id="chartFallback" class="banner banner-warn hidden" style="margin-top: 1rem;">
+      Chart.js CDN could not load (offline environment). 3D Explorer, AI Summary, and tables remain active.
+    </div>
+
+    <!-- 2D Clinical Charts -->
+    <section class="charts-grid">
+      <div class="card">
+        <h2>Systolic &amp; Diastolic Trend Over Time</h2>
+        <p id="chartTextSummary" class="subtitle" style="margin-bottom:0.75rem;"></p>
+        <div class="chart-box">
+          <canvas id="bpTrendChart" aria-label="Systolic and Diastolic BP chart"></canvas>
+        </div>
+      </div>
+
+      <div class="charts-split">
+        <div class="card">
+          <h2>Pulse Rate Trend</h2>
+          <div class="chart-box" style="min-height: 250px;">
+            <canvas id="pulseChart" aria-label="Pulse rate chart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <h2>AHA/ACC Category Breakdown</h2>
+          <div class="chart-box" style="min-height: 250px;">
+            <canvas id="categoryChart" aria-label="AHA category distribution chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 1.25rem;">
+      <h2>Flagged Unusual Readings</h2>
+      <div id="anomaliesEmpty" class="banner banner-success hidden">No unusual readings flagged in this period.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Recorded At</th>
+              <th>BP (mmHg)</th>
+              <th>Pulse</th>
+              <th>Category</th>
+              <th>Flag Reason</th>
+            </tr>
+          </thead>
+          <tbody id="anomaliesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <h2 style="margin:0;">Recent Readings</h2>
+        <div class="nav-actions">
+          <a class="btn btn-secondary btn-sm" href="/reports.html">Export PDF Report</a>
+          <a class="btn btn-secondary btn-sm" href="/history.html">Full History</a>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Recorded At</th>
+              <th>BP (mmHg)</th>
+              <th>Pulse</th>
+              <th>Category</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="recentBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/scene3d.js"></script>
+  <script src="/js/patient_dashboard.js" defer></script>
+</body>
+</html>

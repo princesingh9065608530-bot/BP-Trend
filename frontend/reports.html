@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav-links">
+      <a class="brand" href="/patient-dashboard.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </span>
+        BP Trend Analyzer
+      </a>
+      <a class="nav-link" href="/patient-dashboard.html">Dashboard</a>
+      <a class="nav-link" href="/bp-entry.html">Log Reading</a>
+      <a class="nav-link" href="/history.html">History</a>
+      <a class="nav-link" href="/doctor-access.html">Doctor Access</a>
+      <a class="nav-link active" href="/reports.html">Reports</a>
+    </div>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h1>Downloadable PDF Health Reports</h1>
+      <p class="subtitle">
+        Export a period summary PDF containing statistics, AI plain-language insights, an embedded trend chart, AHA breakdown, and doctor observations.
+      </p>
+
+      <div id="alertBox" class="banner hidden" role="alert"></div>
+
+      <form id="reportForm" class="filter-bar">
+        <div class="form-group">
+          <label for="presetRange">Period Preset</label>
+          <select id="presetRange">
+            <option value="30" selected>Last 30 Days</option>
+            <option value="90">Last 90 Days</option>
+            <option value="all">All Readings</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="startDate">From Date</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div class="form-group">
+          <label for="endDate">To Date</label>
+          <input id="endDate" type="date" />
+        </div>
+        <div class="nav-actions">
+          <button id="previewBtn" class="btn btn-secondary" type="button">Preview Summary</button>
+          <button class="btn btn-primary" type="submit">Download PDF Report</button>
+        </div>
+      </form>
+
+      <div id="previewBox" class="insight-box hidden" style="margin-top: 1rem;">
+        <p id="previewText" style="margin:0 0 0.35rem; font-weight:500;"></p>
+        <p id="previewMeta" style="margin:0; font-size:0.86rem; color:var(--muted);"></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Report Generation History</h2>
+      <div id="historyEmpty" class="banner banner-warn hidden">No PDF reports generated yet.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File Name</th>
+              <th>Period Covered</th>
+              <th>Generated At</th>
+            </tr>
+          </thead>
+          <tbody id="reportHistoryBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const alertBox = document.getElementById("alertBox");
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    function applyPreset(val) {
+      const s = document.getElementById("startDate");
+      const e = document.getElementById("endDate");
+      if (val === "all") {
+        s.value = "";
+        e.value = "";
+        return;
+      }
+      const days = Number(val);
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - days);
+      s.value = start.toISOString().slice(0, 10);
+      e.value = end.toISOString().slice(0, 10);
+    }
+
+    function buildQuery() {
+      const qs = new URLSearchParams();
+      const start = document.getElementById("startDate").value;
+      const end = document.getElementById("endDate").value;
+      if (start) qs.set("start", start);
+      if (end) qs.set("end", end);
+      return qs.toString();
+    }
+
+    async function loadReportHistory() {
+      const res = await apiRequest("/api/reports/history");
+      const rows = res.data.reports;
+      const body = document.getElementById("reportHistoryBody");
+      const empty = document.getElementById("historyEmpty");
+      body.innerHTML = "";
+      if (!rows.length) {
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${escapeHtml(r.file_name)}</code></td>
+          <td>${escapeHtml(r.period_start)} to ${escapeHtml(r.period_end)}</td>
+          <td>${escapeHtml(r.created_at ? new Date(r.created_at).toLocaleString() : "-")}</td>
+        `;
+        body.appendChild(tr);
+      }
+    }
+
+    document.getElementById("presetRange").addEventListener("change", (e) => applyPreset(e.target.value));
+
+    document.getElementById("previewBtn").addEventListener("click", async () => {
+      alertBox.className = "banner hidden";
+      try {
+        const res = await apiRequest(`/api/analysis/summary?${buildQuery()}`);
+        const d = res.data;
+        document.getElementById("previewText").textContent = d.explanation;
+        document.getElementById("previewMeta").textContent =
+          `Period: ${d.period.start} to ${d.period.end} | Readings: ${d.readings_count} | Anomalies: ${d.anomaly_count}`;
+        document.getElementById("previewBox").classList.remove("hidden");
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    document.getElementById("reportForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      alertBox.className = "banner hidden";
+      const url = `/api/reports?${buildQuery()}`;
+      try {
+        const resp = await fetch(url, { credentials: "same-origin" });
+        if (!resp.ok) {
+          const errJson = await resp.json().catch(() => ({}));
+          throw new Error(errJson.message || "Could not generate report.");
+        }
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = "bp_trend_report.pdf";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+        await loadReportHistory();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    requireRoleSession("patient").then((user) => {
+      if (!user) return;
+      document.getElementById("userLabel").textContent = user.name;
+      applyPreset("30");
+      loadReportHistory();
+    });
+  </script>
+</body>
+</html>

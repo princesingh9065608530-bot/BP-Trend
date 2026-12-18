@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Dashboard — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/doctor-dashboard.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+        </svg>
+      </span>
+      BP Trend Analyzer &bull; Doctor Portal
+    </a>
+    <nav class="nav-actions">
+      <span id="verifyBadge" class="badge">Checking...</span>
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="pendingBanner" class="banner banner-warn hidden"></div>
+    <div id="alertBox" class="banner hidden" role="alert"></div>
+
+    <section id="doctorWorkspace" class="hidden">
+      <div class="card">
+        <h1>Authorized Patients</h1>
+        <p class="subtitle">Only patients who have actively granted consent appear below.</p>
+        <div id="patientsEmpty" class="banner banner-warn hidden">No patients have granted you access yet.</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Patient</th>
+                <th>Readings</th>
+                <th>Latest Measurement</th>
+                <th>Consent Granted</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="patientsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="patientDetailSection" class="hidden" style="margin-top: 1.25rem;">
+        <section class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <h2 id="selectedPatientTitle" style="margin:0;">Patient Review</h2>
+            <button id="downloadPatientPdfBtn" class="btn btn-secondary btn-sm" type="button">Download Patient PDF</button>
+          </div>
+          <div id="docCrisisBanner" class="banner banner-error hidden" style="margin-top:0.75rem;"></div>
+          <div class="insight-box">
+            <p id="docAiExplanation" style="margin:0 0 0.4rem; font-weight:500;"></p>
+            <p id="docSafetyNotice" style="margin:0; font-size:0.86rem; color:var(--muted);"></p>
+          </div>
+          <div class="chart-box" style="margin-top: 1rem;">
+            <canvas id="docTrendChart"></canvas>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Add Clinical Observation</h2>
+          <form id="noteForm">
+            <div class="form-group">
+              <label for="noteText">Observation Note</label>
+              <textarea id="noteText" rows="3" required minlength="3" maxlength="2000" placeholder="Enter professional observation for the patient record..."></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Save Observation</button>
+          </form>
+
+          <h3 style="margin-top:1.5rem;">Recorded Observations</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Doctor</th><th>Date</th><th>Observation</th></tr>
+              </thead>
+              <tbody id="docNotesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Authorized Reading History</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Recorded At</th><th>BP (mmHg)</th><th>Pulse</th><th>Category</th><th>Notes</th></tr>
+              </thead>
+              <tbody id="docReadingsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let selectedPatientId = null;
+    let docChart = null;
+    const alertBox = document.getElementById("alertBox");
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    async function loadAuthorizedPatients() {
+      const res = await apiRequest("/api/doctor/patients");
+      const pts = res.data.patients;
+      const body = document.getElementById("patientsBody");
+      const empty = document.getElementById("patientsEmpty");
+      body.innerHTML = "";
+      if (!pts.length) {
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      for (const p of pts) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(p.name)}</strong><br><small style="color:var(--muted);">${escapeHtml(p.email)}</small></td>
+          <td>${p.readings_count}</td>
+          <td>${p.latest_recorded_at ? escapeHtml(new Date(p.latest_recorded_at).toLocaleString()) : "-"}</td>
+          <td>${p.granted_at ? escapeHtml(new Date(p.granted_at).toLocaleDateString()) : "-"}</td>
+          <td><button class="btn btn-primary btn-sm" data-patient-id="${p.patient_id}" data-patient-name="${escapeHtml(p.name)}">Review Record</button></td>
+        `;
+        body.appendChild(tr);
+      }
+    }
+
+    async function openPatientRecord(patientId, patientName) {
+      selectedPatientId = patientId;
+      alertBox.className = "banner hidden";
+      try {
+        const [readingsRes, analysisRes, notesRes] = await Promise.all([
+          apiRequest(`/api/doctor/patients/${patientId}/readings`),
+          apiRequest(`/api/doctor/patients/${patientId}/analysis`),
+          apiRequest(`/api/doctor/patients/${patientId}/notes`),
+        ]);
+
+        document.getElementById("patientDetailSection").classList.remove("hidden");
+        document.getElementById("selectedPatientTitle").textContent = `Patient Review: ${patientName}`;
+
+        const summary = analysisRes.data.summary;
+        const trends = analysisRes.data.trends;
+        document.getElementById("docAiExplanation").textContent = summary.explanation;
+        document.getElementById("docSafetyNotice").textContent = summary.safety_notice;
+
+        const crisisEl = document.getElementById("docCrisisBanner");
+        if (summary.has_crisis) {
+          crisisEl.textContent = summary.safety_notice;
+          crisisEl.classList.remove("hidden");
+        } else {
+          crisisEl.classList.add("hidden");
+        }
+
+        if (typeof Chart !== "undefined") {
+          const series = trends.series || [];
+          if (docChart) docChart.destroy();
+          docChart = new Chart(document.getElementById("docTrendChart"), {
+            type: "line",
+            data: {
+              labels: series.map((s) => new Date(s.recorded_at).toLocaleDateString()),
+              datasets: [
+                { label: "Systolic", data: series.map((s) => s.systolic), borderColor: "#c0392b", tension: 0.2 },
+                { label: "Diastolic", data: series.map((s) => s.diastolic), borderColor: "#1d5fa7", tension: 0.2 },
+              ],
+            },
+            options: { responsive: true, maintainAspectRatio: false },
+          });
+        }
+
+        const rBody = document.getElementById("docReadingsBody");
+        rBody.innerHTML = "";
+        for (const r of readingsRes.data.readings) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(new Date(r.recorded_at).toLocaleString())}</td>
+            <td><strong>${r.systolic}/${r.diastolic}</strong></td>
+            <td>${r.pulse} bpm</td>
+            <td>${escapeHtml(r.bp_category)}</td>
+            <td>${escapeHtml(r.notes || "-")}</td>
+          `;
+          rBody.appendChild(tr);
+        }
+
+        const nBody = document.getElementById("docNotesBody");
+        nBody.innerHTML = "";
+        for (const n of notesRes.data.notes) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(n.doctor_name)}</strong></td>
+            <td>${escapeHtml(n.created_at ? new Date(n.created_at).toLocaleString() : "-")}</td>
+            <td>${escapeHtml(n.note)}</td>
+          `;
+          nBody.appendChild(tr);
+        }
+      } catch (err) {
+        document.getElementById("patientDetailSection").classList.add("hidden");
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    }
+
+    document.getElementById("patientsBody").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-patient-id]");
+      if (!btn) return;
+      openPatientRecord(Number(btn.getAttribute("data-patient-id")), btn.getAttribute("data-patient-name"));
+    });
+
+    document.getElementById("downloadPatientPdfBtn").addEventListener("click", () => {
+      if (!selectedPatientId) return;
+      window.open(`/api/reports?patient_id=${encodeURIComponent(selectedPatientId)}`, "_blank");
+    });
+
+    document.getElementById("noteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedPatientId) return;
+      alertBox.className = "banner hidden";
+      try {
+        await apiRequest("/api/doctor/notes", {
+          method: "POST",
+          body: JSON.stringify({
+            patient_id: selectedPatientId,
+            note: document.getElementById("noteText").value.trim(),
+          }),
+        });
+        document.getElementById("noteText").value = "";
+        alertBox.textContent = "Observation saved.";
+        alertBox.className = "banner banner-success";
+        await openPatientRecord(selectedPatientId, document.getElementById("selectedPatientTitle").textContent.replace("Patient Review: ", ""));
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    requireRoleSession("doctor").then((user) => {
+      if (!user) return;
+      document.getElementById("userLabel").textContent = `Dr. ${user.name}`;
+      const status = user.doctor_profile ? user.doctor_profile.verification_status : "pending";
+      const badge = document.getElementById("verifyBadge");
+      badge.textContent = status.toUpperCase();
+      badge.className = `badge ${status === "verified" ? "cat-normal" : "cat-stage1"}`;
+
+      if (status === "verified") {
+        document.getElementById("doctorWorkspace").classList.remove("hidden");
+        loadAuthorizedPatients();
+      } else {
+        const pb = document.getElementById("pendingBanner");
+        pb.textContent = `Your doctor account status is ${status.toUpperCase()}. An administrator must verify your medical license before you can view authorized patient records.`;
+        pb.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

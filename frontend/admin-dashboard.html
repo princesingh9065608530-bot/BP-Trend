@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — BP Trend Analyzer</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/admin-dashboard.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+        </svg>
+      </span>
+      BP Trend Analyzer &bull; Admin Portal
+    </a>
+    <nav class="nav-actions">
+      <span id="userLabel" class="badge">Loading...</span>
+      <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="banner banner-warn">
+      <strong>Privacy Boundary:</strong> Administrators manage accounts, doctor verification, and security audit logs only. Private patient BP readings are strictly inaccessible.
+    </div>
+    <div id="alertBox" class="banner hidden" role="alert"></div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Total Users</div><div id="statUsers" class="kpi-value">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Patients</div><div id="statPatients" class="kpi-value">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Pending Doctors</div><div id="statPendingDocs" class="kpi-value">--</div></div>
+      <div class="kpi-card"><div class="kpi-label">Active Consents</div><div id="statConsents" class="kpi-value">--</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Doctor Verification Queue &amp; User Accounts</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Account Status</th>
+              <th>Doctor Verification</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent Security &amp; Operational Audit Logs</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Actor ID</th>
+              <th>Action</th>
+              <th>Resource</th>
+              <th>Metadata</th>
+            </tr>
+          </thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const alertBox = document.getElementById("alertBox");
+    let currentAdminId = null;
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    async function loadAdminData() {
+      const [statsRes, usersRes, logsRes] = await Promise.all([
+        apiRequest("/api/admin/stats"),
+        apiRequest("/api/admin/users"),
+        apiRequest("/api/admin/audit-logs"),
+      ]);
+
+      const st = statsRes.data;
+      document.getElementById("statUsers").textContent = st.total_users;
+      document.getElementById("statPatients").textContent = st.patients_count;
+      document.getElementById("statPendingDocs").textContent = st.pending_doctors_count;
+      document.getElementById("statConsents").textContent = st.active_consents_count;
+
+      const uBody = document.getElementById("usersBody");
+      uBody.innerHTML = "";
+      for (const u of usersRes.data.users) {
+        const docProf = u.doctor_profile;
+        const verText = docProf ? `${docProf.verification_status} (${docProf.license_number})` : "-";
+        const toggleStatus = u.status === "active" ? "suspended" : "active";
+        const statusBtn = u.id === currentAdminId
+          ? ""
+          : `<button class="btn btn-secondary btn-sm" data-user-id="${u.id}" data-status="${toggleStatus}">${u.status === "active" ? "Suspend" : "Activate"}</button>`;
+        const docBtns = u.role === "doctor"
+          ? `<button class="btn btn-primary btn-sm" data-doc-id="${u.id}" data-verify="verified">Verify</button>
+             <button class="btn btn-danger btn-sm" data-doc-id="${u.id}" data-verify="rejected">Reject</button>`
+          : "";
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(u.name)}</strong><br><small style="color:var(--muted);">${escapeHtml(u.email)}</small></td>
+          <td>${escapeHtml(u.role.toUpperCase())}</td>
+          <td><span class="badge ${u.status === "active" ? "cat-normal" : "cat-stage2"}">${escapeHtml(u.status)}</span></td>
+          <td>${escapeHtml(verText)}</td>
+          <td><div class="nav-actions">${docBtns}${statusBtn}</div></td>
+        `;
+        uBody.appendChild(tr);
+      }
+
+      const aBody = document.getElementById("auditBody");
+      aBody.innerHTML = "";
+      for (const l of logsRes.data.audit_logs.slice(0, 25)) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(l.created_at ? new Date(l.created_at).toLocaleString() : "-")}</td>
+          <td>${l.actor_id ?? "-"}</td>
+          <td><code>${escapeHtml(l.action)}</code></td>
+          <td>${escapeHtml(l.resource_type)} ${l.resource_id ? "#" + escapeHtml(l.resource_id) : ""}</td>
+          <td><small>${escapeHtml(l.metadata ? JSON.stringify(l.metadata) : "-")}</small></td>
+        `;
+        aBody.appendChild(tr);
+      }
+    }
+
+    document.getElementById("usersBody").addEventListener("click", async (e) => {
+      const docBtn = e.target.closest("[data-doc-id]");
+      const statusBtn = e.target.closest("[data-user-id]");
+      alertBox.className = "banner hidden";
+      try {
+        if (docBtn) {
+          const did = docBtn.getAttribute("data-doc-id");
+          const decision = docBtn.getAttribute("data-verify");
+          await apiRequest(`/api/admin/doctors/${did}/verification`, {
+            method: "PATCH",
+            body: JSON.stringify({ verification_status: decision }),
+          });
+          alertBox.textContent = `Doctor verification updated to ${decision}.`;
+          alertBox.className = "banner banner-success";
+          await loadAdminData();
+        } else if (statusBtn) {
+          const uid = statusBtn.getAttribute("data-user-id");
+          const st = statusBtn.getAttribute("data-status");
+          await apiRequest(`/api/admin/users/${uid}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: st }),
+          });
+          alertBox.textContent = `User account updated to ${st}.`;
+          alertBox.className = "banner banner-success";
+          await loadAdminData();
+        }
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = "banner banner-error";
+      }
+    });
+
+    requireRoleSession("admin").then((user) => {
+      if (!user) return;
+      currentAdminId = user.id;
+      document.getElementById("userLabel").textContent = `${user.name} (Admin)`;
+      loadAdminData();
+    });
+  </script>
+</body>
+</html>
