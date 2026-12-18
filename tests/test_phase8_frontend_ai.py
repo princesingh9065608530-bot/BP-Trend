@@ -148,13 +148,20 @@ def test_frontend_3d_svg_assets_and_no_secret_leak(app_ctx) -> None:
         r = client.get(path)
         assert r.status_code == 200
 
-    # Ensure API key is never exposed in frontend or backend source files
+    # Ensure API key is never exposed in frontend, backend, or gh_pages source files
     root = Path(__file__).resolve().parent.parent
-    for folder in ("frontend", "backend", "ai_engine"):
+    for folder in ("frontend", "backend", "ai_engine", "gh_pages"):
         for file_path in (root / folder).rglob("*"):
             if file_path.is_file():
                 content = file_path.read_text(encoding="utf-8", errors="ignore")
                 assert "gsk_" not in content, f"Secret key found in {file_path}"
+
+    # Verify GitHub Pages static bundle exists and uses relative paths
+    gh_html = (root / "gh_pages" / "index.html").read_text(encoding="utf-8")
+    assert "./css/styles.css" in gh_html
+    assert "./js/bp_engine.js" in gh_html
+    assert "./js/scene3d.js" in gh_html
+    assert (root / "gh_pages" / "data" / "sample_bp_data.csv").is_file()
 
     # Verify Vercel entrypoint imports cleanly and serves /api/health
     from api.index import app as vercel_app
