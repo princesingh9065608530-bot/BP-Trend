@@ -1,0 +1,6 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <rect x="6" y="10" width="52" height="44" rx="6" fill="#1F2937"/>
+  <ellipse cx="32" cy="24" rx="16" ry="5" fill="#D71F00"/>
+  <path fill="#FFFFFF" d="M16 26v13c0 2.8 7.2 5 16 5s16-2.2 16-5V26c-3.5 2.1-9.5 3.2-16 3.2S19.5 28.1 16 26z"/>
+  <text x="32" y="39" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="9" fill="#111111">ORM</text>
+</svg>
