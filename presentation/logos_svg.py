@@ -134,18 +134,31 @@ TECH_LOGOS_SVG: dict[str, dict[str, str]] = {
 }
 
 
-TIT_HEADER_SVG = """<svg viewBox="0 0 760 72" xmlns="http://www.w3.org/2000/svg">
-  <rect x="2" y="2" width="756" height="68" fill="#FFFFFF" stroke="#0D0D0D" stroke-width="3"/>
-  <circle cx="42" cy="36" r="24" fill="none" stroke="#B71C1C" stroke-width="3"/>
-  <path d="M42 16 L46 28 L58 28 L48 36 L52 48 L42 40 L32 48 L36 36 L26 28 L38 28 Z" fill="#B71C1C"/>
-  <line x1="80" y1="12" x2="80" y2="60" stroke="#0D0D0D" stroke-width="2"/>
-  <text x="96" y="45" font-family="Georgia, serif" font-weight="900" font-size="38" fill="#B71C1C" letter-spacing="4">T I T</text>
-  <text x="96" y="61" font-family="Arial, sans-serif" font-weight="700" font-size="10" fill="#0D0D0D">TECHNOCRATS INSTITUTE OF TECHNOLOGY (MAIN) • BHOPAL</text>
-  <line x1="415" y1="12" x2="415" y2="60" stroke="#0D0D0D" stroke-width="2"/>
-  <rect x="432" y="14" width="128" height="44" fill="#E8F1FB" stroke="#0D0D0D" stroke-width="2"/>
-  <text x="496" y="34" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="18" fill="#0284C7">NBA</text>
-  <text x="496" y="49" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="9" fill="#0D0D0D">ACCREDITED</text>
-  <rect x="574" y="14" width="166" height="44" fill="#FFF8E1" stroke="#0D0D0D" stroke-width="2"/>
-  <text x="657" y="33" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="16" fill="#1E3A8A">NIRF RANKED</text>
-  <text x="657" y="49" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="9" fill="#B71C1C">CSE (AI &amp; DATA SCIENCE)</text>
+TIT_HEADER_SVG = """<svg viewBox="0 0 820 82" xmlns="http://www.w3.org/2000/svg">
+  <rect width="820" height="82" fill="#FFFFFF"/>
+  <!-- TIT Gear Emblem -->
+  <circle cx="46" cy="36" r="24" fill="none" stroke="#B80000" stroke-width="4" stroke-dasharray="6 3"/>
+  <circle cx="46" cy="36" r="16" fill="#FFFFFF" stroke="#B80000" stroke-width="2.5"/>
+  <path d="M46 22 L49 32 L59 32 L51 38 L54 48 L46 42 L38 48 L41 38 L33 32 L43 32 Z" fill="#B80000"/>
+  <text x="46" y="72" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="10" fill="#111111">Estd. : 1999</text>
+  <line x1="88" y1="10" x2="88" y2="72" stroke="#888888" stroke-width="2"/>
+  <!-- T I T Wordmark -->
+  <text x="108" y="56" font-family="Georgia, serif" font-weight="900" font-size="52" fill="#B80000" letter-spacing="10">TIT</text>
+  <text x="108" y="74" font-family="Arial, sans-serif" font-weight="700" font-size="11" fill="#111111">Autonomous Institute by UGC</text>
+  <line x1="330" y1="10" x2="330" y2="72" stroke="#888888" stroke-width="2"/>
+  <!-- NBA Accredited -->
+  <text x="390" y="46" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="30" fill="#0099D8">NBA</text>
+  <text x="390" y="66" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="11" fill="#0099D8">ACCREDITED</text>
+  <line x1="452" y1="10" x2="452" y2="72" stroke="#888888" stroke-width="2"/>
+  <!-- NIRF -->
+  <text x="514" y="44" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="27" fill="#1D2951">nirf</text>
+  <path d="M472 52 Q514 44 556 52" fill="none" stroke="#B80000" stroke-width="3"/>
+  <text x="514" y="68" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="10" fill="#111111">2021-22 Ranking</text>
+  <line x1="574" y1="10" x2="574" y2="72" stroke="#888888" stroke-width="2"/>
+  <!-- 27 Years + Unbeatable Placements -->
+  <circle cx="614" cy="40" r="24" fill="#FFF8E1" stroke="#D97706" stroke-width="3"/>
+  <text x="614" y="44" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="18" fill="#B80000">27</text>
+  <text x="614" y="56" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="6.5" fill="#111111">YEARS</text>
+  <text x="650" y="37" font-family="Arial Black, sans-serif" font-weight="900" font-size="19" fill="#B80000">UNBEATABLE</text>
+  <text x="650" y="59" font-family="Arial Black, sans-serif" font-weight="900" font-size="19" fill="#111111">PLACEMENTS</text>
 </svg>"""

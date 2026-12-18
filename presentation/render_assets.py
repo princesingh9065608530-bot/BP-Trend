@@ -255,3 +255,69 @@ def render_architecture_diagram() -> Path:
     out_path = PNG_DIR / "architecture_diagram.png"
     img.save(out_path, format="PNG")
     return out_path
+
+
+def render_tit_headers() -> tuple[Path, Path]:
+    """Render official TIT Slide 1 header and Slides 2-10 top-right strip matching the college template."""
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    f_serif_lg = _load_font(86, bold=True)
+    f_nba = _load_font(44, bold=True)
+    f_nirf = _load_font(42, bold=True)
+    f_sm = _load_font(16, bold=True)
+    f_xs = _load_font(13, bold=True)
+    f_unb = _load_font(26, bold=True)
+
+    # 1. Cover Header (Gear | T I T | NBA | NIRF)
+    w1, h1 = 1280, 155
+    img1 = Image.new("RGBA", (w1, h1), "#FFFFFF")
+    d1 = ImageDraw.Draw(img1)
+    # Gear emblem
+    d1.ellipse([40, 16, 140, 116], outline="#B80000", width=6)
+    d1.ellipse([54, 30, 126, 102], outline="#B80000", width=3)
+    d1.polygon([(90, 38), (97, 56), (116, 56), (101, 67), (106, 86), (90, 75), (74, 86), (79, 67), (64, 56), (83, 56)], fill="#B80000")
+    d1.text((48, 124), "Estd. : 1999", fill="#111111", font=f_sm)
+    d1.line([185, 14, 185, 140], fill="#999999", width=3)
+    # T I T
+    d1.text((220, 22), "T  I  T", fill="#B80000", font=f_serif_lg)
+    d1.line([625, 14, 625, 140], fill="#999999", width=3)
+    # NBA
+    d1.text((665, 28), "NBA", fill="#0099D8", font=f_nba)
+    d1.text((662, 92), "ACCREDITED", fill="#0099D8", font=f_sm)
+    d1.line([835, 14, 835, 140], fill="#999999", width=3)
+    # NIRF
+    d1.text((885, 24), "nirf", fill="#1D2951", font=f_nirf)
+    d1.arc([875, 78, 990, 104], start=190, end=350, fill="#B80000", width=5)
+    d1.text((870, 108), "2021-22 Ranking", fill="#111111", font=f_sm)
+
+    cover_path = PNG_DIR / "tit_cover_header.png"
+    img1.save(cover_path, format="PNG")
+
+    # 2. Inner Slide Top-Right Strip (TIT Autonomous | NBA | NIRF | 27 Years | Unbeatable Placements)
+    w2, h2 = 1350, 115
+    img2 = Image.new("RGBA", (w2, h2), "#FFFFFF")
+    d2 = ImageDraw.Draw(img2)
+    d2.ellipse([18, 14, 78, 74], outline="#B80000", width=4)
+    d2.polygon([(48, 24), (53, 38), (67, 38), (56, 47), (60, 61), (48, 52), (36, 61), (40, 47), (29, 38), (43, 38)], fill="#B80000")
+    d2.text((16, 78), "Estd.:1999", fill="#111111", font=f_xs)
+    d2.line([92, 12, 92, 96], fill="#999999", width=2)
+    d2.text((106, 12), "T I T", fill="#B80000", font=_load_font(56, bold=True))
+    d2.text((104, 78), "Autonomous Institute by UGC", fill="#111111", font=f_xs)
+    d2.line([340, 12, 340, 96], fill="#999999", width=2)
+    d2.text((356, 18), "NBA", fill="#0099D8", font=_load_font(34, bold=True))
+    d2.text((354, 68), "ACCREDITED", fill="#0099D8", font=f_xs)
+    d2.line([480, 12, 480, 96], fill="#999999", width=2)
+    d2.text((498, 16), "nirf", fill="#1D2951", font=_load_font(34, bold=True))
+    d2.arc([492, 58, 580, 78], start=190, end=350, fill="#B80000", width=3)
+    d2.text((490, 78), "2021-22 Ranking", fill="#111111", font=f_xs)
+    d2.line([610, 12, 610, 96], fill="#999999", width=2)
+    # 27 Years badge
+    d2.ellipse([625, 16, 705, 96], fill="#FFF8E1", outline="#D97706", width=4)
+    d2.text((645, 32), "27", fill="#B80000", font=_load_font(30, bold=True))
+    d2.text((643, 68), "YEARS", fill="#111111", font=_load_font(11, bold=True))
+    # Unbeatable Placements
+    d2.text((725, 18), "UNBEATABLE", fill="#B80000", font=f_unb)
+    d2.text((725, 52), "PLACEMENTS", fill="#0D0D0D", font=f_unb)
+
+    strip_path = PNG_DIR / "tit_inner_strip.png"
+    img2.save(strip_path, format="PNG")
+    return cover_path, strip_path
